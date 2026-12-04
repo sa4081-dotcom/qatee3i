@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>قطيعي</title>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<style>
+:root{--ink:#1D2B1F;--field:#2C5B3A;--field2:#244C30;--hay:#B8892B;--mist:#F2F5EF;--line:#D9E0D3;--red:#B42318}
+*{box-sizing:border-box}
+body{margin:0;background:var(--mist);color:var(--ink);font:16px/1.5 Tajawal,system-ui,sans-serif;padding-bottom:env(safe-area-inset-bottom)}
+header{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;background:var(--field);color:#fff;padding:calc(12px + env(safe-area-inset-top)) 16px 12px}
+header b{font-size:22px;font-weight:800}
+header button{background:none;border:0;color:#fff;text-decoration:underline;font:inherit;font-size:14px;cursor:pointer}
+main{max-width:640px;margin:0 auto;padding:16px;display:grid;gap:14px}
+h1{margin:0;font-size:24px;font-weight:800}h2{margin:0;font-size:18px}
+a{color:var(--field);font-weight:700;text-decoration:none}
+a.box{display:block;color:inherit}
+.box{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px}
+form.box{display:grid;gap:10px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+input,select{width:100%;min-height:46px;font:inherit;font-size:16px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+input:focus,select:focus{outline:2px solid var(--field);outline-offset:1px}
+label{font-size:14px;color:#57625a;display:grid;gap:4px}
+.btn,.ghost{min-height:46px;border-radius:10px;font:inherit;font-weight:700;border:1px solid var(--field);padding:8px 16px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.btn{background:var(--field);color:#fff}.btn:active{background:var(--field2)}.btn:disabled{opacity:.6}
+.ghost{background:#fff;color:var(--field)}
+.del{min-height:40px;padding:6px 12px;border:1px solid var(--line);background:#fff;color:var(--red);border-radius:10px;font:inherit;font-weight:700;cursor:pointer}
+.row{display:flex;gap:8px;align-items:center}.row>.box{flex:1}
+.between{display:flex;justify-content:space-between;align-items:center;gap:8px}
+a.between{display:flex}
+.muted{color:#6b756d;font-size:14px;margin:0}.empty{text-align:center;color:#6b756d;padding:16px 0;margin:0}
+.tag{background:var(--mist);color:var(--field);border-radius:99px;padding:2px 12px;font-size:14px}
+.sum{background:var(--field);color:#fff;border-radius:12px;padding:18px}.sum big{display:block;font-size:36px;font-weight:800}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seg label{display:flex;align-items:center;justify-content:center;min-height:46px;border:1px solid var(--field);border-radius:10px;font-weight:700;font-size:16px;color:var(--field);background:#fff;cursor:pointer}
+.seg input{display:none}.seg label:has(input:checked){background:var(--field);color:#fff}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));background:#7a1a12;color:#fff;border-radius:10px;padding:12px;display:none;z-index:9}
+.auth{min-height:100vh;display:grid;place-items:center;background:var(--field);padding:16px}.auth form{width:100%;max-width:380px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="toast"></div>
+<script>
+// ===== إعدادات Supabase: عدّل هذين السطرين فقط =====
+const SUPABASE_URL = 'https://YOUR-PROJECT.supabase.co';
+const SUPABASE_KEY = 'YOUR-ANON-KEY';
+// ==================================================
+
+const SP = {sheep:'غنم', goat:'ماعز', camel:'إبل', cow:'بقر'};
+const SX = {male:'ذكر', female:'أنثى'};
+const ST = {active:'نشط', sold:'مباع', dead:'نافق'};
+const EV = {birth:'ولادة', vaccination:'تطعيم', treatment:'علاج'};
+
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const $app = document.getElementById('app');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num = n => Number(n || 0).toLocaleString('ar-SA', {maximumFractionDigits: 2});
+const today = () => new Date().toISOString().slice(0, 10);
+const opts = (o, sel) => Object.entries(o).map(([k, v]) => `<option value="${k}"${k === sel ? ' selected' : ''}>${v}</option>`).join('');
+const hidden = o => Object.entries(o).map(([k, v]) => `<input type="hidden" name="${k}" value="${esc(v)}">`).join('');
+const q = async p => { const {data, error} = await p; if (error) throw error; return data; };
+const toast = m => { const t = document.getElementById('toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._t); t._t = setTimeout(() => t.style.display = 'none', 5000); };
+const shell = (title, back, body) => `<header><b>قطيعي</b><button onclick="out()">تسجيل الخروج</button></header><main>${back ? `<a href="${back}">رجوع</a>` : ''}<h1>${title}</h1>${body}</main>`;
+const form = (table, fields, btn) => `<form class="box" onsubmit="return save(event,'${table}')">${fields}<button class="btn">${btn}</button></form>`;
+const delBtn = (t, id) => `<button class="del" onclick="del('${t}','${esc(id)}')">حذف</button>`;
+
+// ===== عمليات عامة =====
+async function save(e, table) {
+  e.preventDefault();
+  const f = e.target, b = f.querySelector('button.btn');
+  b.disabled = true;
+  try {
+    const o = Object.fromEntries(new FormData(f));
+    for (const k in o) if (o[k] === '') o[k] = null;
+    if (o.amount != null) o.amount = Number(o.amount);
+    if (table === 'farms') o.user_id = (await sb.auth.getUser()).data.user.id;
+    await q(sb.from(table).insert(o));
+    route();
+  } catch (x) { toast('تعذر الحفظ: ' + x.message); b.disabled = false; }
+  return false;
+}
+async function del(t, id) {
+  if (!confirm('متأكد تبي تحذف؟ ما يمديك ترجع عنه.')) return;
+  try { await q(sb.from(t).delete().eq('id', id)); route(); } catch (x) { toast('تعذر الحذف: ' + x.message); }
+}
+async function upd(t, id, v) {
+  try { await q(sb.from(t).update(v).eq('id', id)); route(); } catch (x) { toast('تعذر التحديث: ' + x.message); }
+}
+async function out() { await sb.auth.signOut(); location.hash = '#/login'; route(); }
+
+// ===== تسجيل الدخول =====
+let signup = false;
+function loginView(msg = '') {
+  $app.innerHTML = `<div class="auth"><form class="box" onsubmit="return auth(event)">
+    <h1 style="color:var(--field)">قطيعي</h1>
+    <p class="muted">${signup ? 'سجّل حساب جديد وابدأ بإضافة مزرعتك' : 'سجّل دخولك لإدارة مزارعك'}</p>
+    ${msg ? `<p class="muted" style="color:var(--field)">${msg}</p>` : ''}
+    <input name="email" type="email" dir="ltr" placeholder="الإيميل" required autocomplete="email">
+    <input name="password" type="password" dir="ltr" placeholder="كلمة المرور (٦ أحرف على الأقل)" minlength="6" required>
+    <button class="btn">${signup ? 'إنشاء حساب' : 'دخول'}</button>
+    <button type="button" class="ghost" onclick="signup=!signup;loginView()">${signup ? 'عندي حساب، أبي أدخل' : 'ما عندي حساب، أبي أسجّل'}</button>
+  </form></div>`;
+}
+async function auth(e) {
+  e.preventDefault();
+  const o = Object.fromEntries(new FormData(e.target));
+  const r = signup ? await sb.auth.signUp(o) : await sb.auth.signInWithPassword(o);
+  if (r.error) { toast(signup ? r.error.message : 'الإيميل أو كلمة المرور غير صحيحة'); return false; }
+  if (signup && !r.data.session) { signup = false; loginView('أرسلنا رابط تأكيد على بريدك. افتحه ثم سجّل دخولك.'); return false; }
+  location.hash = '#/farms'; route();
+  return false;
+}
+
+// ===== الصفحات =====
+async function vFarms() {
+  const fs = await q(sb.from('farms').select('*').order('created_at', {ascending: false}));
+  return shell('مزارعي', '',
+    form('farms', `<h2>إضافة مزرعة جديدة</h2><input name="name" placeholder="اسم المزرعة" required><input name="location" placeholder="الموقع (اختياري)">`, 'إضافة المزرعة') +
+    (fs.length ? '' : '<p class="empty">ما عندك مزارع للحين. أضف أول مزرعة من النموذج فوق.</p>') +
+    fs.map(f => `<div class="row"><a class="box" href="#/farm/${esc(f.id)}"><b>${esc(f.name)}</b>${f.location ? `<div class="muted">${esc(f.location)}</div>` : ''}</a>${delBtn('farms', f.id)}</div>`).join(''));
+}
+
+async function vFarm(id) {
+  const [f, hs] = await Promise.all([
+    q(sb.from('farms').select('name').eq('id', id).single()),
+    q(sb.from('herds').select('*').eq('farm_id', id).order('created_at'))]);
+  return shell(esc(f.name), '#/farms',
+    `<div class="g2"><a class="ghost" href="#/events/${id}">الأحداث</a><a class="ghost" href="#/finance/${id}">المصاريف والدخل</a></div><h2>القطعان</h2>` +
+    form('herds', hidden({farm_id: id}) + `<input name="name" placeholder="اسم القطيع" required><select name="species">${opts(SP)}</select>`, 'إضافة قطيع') +
+    (hs.length ? '' : '<p class="empty">ما فيه قطعان في هذي المزرعة.</p>') +
+    hs.map(h => `<div class="row"><a class="box between" href="#/herd/${id}/${esc(h.id)}"><b>${esc(h.name)}</b><span class="tag">${SP[h.species] || esc(h.species)}</span></a>${delBtn('herds', h.id)}</div>`).join(''));
+}
+
+async function vHerd(fid, id) {
+  const [h, as] = await Promise.all([
+    q(sb.from('herds').select('name').eq('id', id).single()),
+    q(sb.from('animals').select('*').eq('herd_id', id).order('created_at', {ascending: false}))]);
+  return shell('قطيع ' + esc(h.name), '#/farm/' + fid,
+    form('animals', hidden({herd_id: id}) + `<h2>إضافة حيوان</h2><input name="tag_number" dir="ltr" placeholder="رقم الحلقة" required>
+      <div class="g2"><select name="sex">${opts(SX, 'female')}</select><select name="status">${opts(ST, 'active')}</select></div>
+      <label>تاريخ الميلاد<input type="date" name="birth_date"></label>`, 'إضافة الحيوان') +
+    `<p class="muted">عدد الحيوانات: ${as.length}</p>` +
+    (as.length ? '' : '<p class="empty">ما أضفت حيوانات للحين.</p>') +
+    as.map(a => `<div class="box between"><div><b dir="ltr">${esc(a.tag_number)}</b><div class="muted">${SX[a.sex] || ''}${a.birth_date ? ' · ' + esc(a.birth_date) : ''}</div></div>
+      <div class="row"><select style="min-height:40px;width:auto" onchange="upd('animals','${esc(a.id)}',{status:this.value})">${opts(ST, a.status)}</select>${delBtn('animals', a.id)}</div></div>`).join(''));
+}
+
+async function vEvents(fid) {
+  const [an, ev] = await Promise.all([
+    q(sb.from('animals').select('id,tag_number,herds!inner(name,farm_id)').eq('herds.farm_id', fid)),
+    q(sb.from('animal_events').select('*,animals!inner(tag_number,herds!inner(farm_id))').eq('animals.herds.farm_id', fid).order('event_date', {ascending: false}))]);
+  return shell('الأحداث', '#/farm/' + fid,
+    form('animal_events', `<select name="animal_id" required><option value="">اختر الحيوان (رقم الحلقة)</option>${an.map(a => `<option value="${esc(a.id)}">${esc(a.tag_number)} — ${esc(a.herds.name)}</option>`).join('')}</select>
+      <div class="g2"><select name="event_type">${opts(EV, 'vaccination')}</select><input type="date" name="event_date" value="${today()}" required></div>
+      <input name="notes" placeholder="ملاحظات (اسم اللقاح، الدواء...)">`, 'تسجيل الحدث') +
+    (ev.length ? '' : '<p class="empty">ما فيه أحداث مسجلة.</p>') +
+    ev.map(e => `<div class="box between"><div><b>${EV[e.event_type] || esc(e.event_type)}</b><div class="muted">حلقة <span dir="ltr">${esc(e.animals.tag_number)}</span>${e.notes ? ' · ' + esc(e.notes) : ''}</div></div>
+      <div class="row"><span class="muted">${esc(e.event_date)}</span>${delBtn('animal_events', e.id)}</div></div>`).join(''));
+}
+
+async function vFinance(fid) {
+  const rs = await q(sb.from('transactions').select('*').eq('farm_id', fid).order('date', {ascending: false}));
+  const s = t => rs.filter(r => r.type === t).reduce((x, r) => x + Number(r.amount), 0);
+  const inc = s('income'), exp = s('expense'), pr = inc - exp;
+  return shell('المصاريف والدخل', '#/farm/' + fid,
+    `<div class="sum">صافي الربح<big${pr < 0 ? ' style="color:#ffb4a8"' : ''}>${num(pr)} ريال</big><div class="between"><span>الدخل: ${num(inc)}</span><span>المصروف: ${num(exp)}</span></div></div>` +
+    form('transactions', hidden({farm_id: fid}) + `<div class="seg"><label><input type="radio" name="type" value="expense" checked>مصروف</label><label><input type="radio" name="type" value="income">دخل</label></div>
+      <div class="g2"><input name="amount" type="number" min="0" step="0.01" inputmode="decimal" placeholder="المبلغ" required><input type="date" name="date" value="${today()}" required></div>
+      <input name="description" placeholder="الوصف (علف، بيع خروف...)">`, 'حفظ') +
+    (rs.length ? '' : '<p class="empty">ما فيه عمليات مسجلة.</p>') +
+    rs.map(r => `<div class="box between"><div><b>${esc(r.description || (r.type === 'income' ? 'دخل' : 'مصروف'))}</b><div class="muted">${esc(r.date)}</div></div>
+      <div class="row"><b style="color:${r.type === 'income' ? 'var(--field)' : 'var(--red)'}">${r.type === 'income' ? '+' : '−'}${num(r.amount)}</b>${delBtn('transactions', r.id)}</div></div>`).join(''));
+}
+
+// ===== التوجيه =====
+const V = {farms: vFarms, farm: vFarm, herd: vHerd, events: vEvents, finance: vFinance};
+const safe = s => /^[\w-]*$/.test(s || '');
+
+async function route() {
+  if (SUPABASE_URL.includes('YOUR-')) {
+    $app.innerHTML = '<main><div class="box">عدّل SUPABASE_URL و SUPABASE_KEY في أعلى ملف index.html.</div></main>';
+    return;
+  }
+  const {data: {session}} = await sb.auth.getSession();
+  if (!session) return loginView();
+  const [, r, a, b] = location.hash.split('/');
+  if (!safe(a) || !safe(b)) { location.hash = '#/farms'; return; }
+  $app.innerHTML = '<p class="empty" style="padding:40px">جاري التحميل…</p>';
+  try {
+    // الصفحات: farm/ID ، herd/FARM/HERD ، events/ID ، finance/ID
+    $app.innerHTML = await (V[r] || vFarms)(a, b);
+  } catch (x) {
+    $app.innerHTML = shell('تعذر التحميل', '#/farms', `<div class="box">${esc(x.message)}</div>`);
+  }
+}
+
+window.addEventListener('hashchange', route);
+route();
+</script>
+</body>
+</html>
