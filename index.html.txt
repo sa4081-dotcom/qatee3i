@@ -57,8 +57,8 @@ button.secondary{background:#eee;color:#222}
 </div>
 </div>
 <script>
-const SUPABASE_URL = 'https://YOUR-PROJECT.supabase.co';
-const SUPABASE_KEY = 'YOUR-ANON-KEY';
+const SUPABASE_URL = 'https://fgqcvurgdntilyuyhapp.supabase.co';
+const SUPABASE_KEY = sb_publishable_VTtG-_vMIutpNO2Bz3tRzw_9hHWDH6J;
 function showMsg(t, isErr){
   var el=document.getElementById('msg');
   el.innerHTML='<div class="'+(isErr?'error':'ok')+'">'+t+'</div>';
