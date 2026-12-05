@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>قطيعي - إدارة المزارع</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif}
+body{margin:0;background:#f6f7f4;color:#1a1a1a}
+header{background:#1a4d2e;color:#fff;padding:16px;text-align:center;font-size:22px;font-weight:800}
+.wrap{max-width:520px;margin:0 auto;padding:16px}
+.card{background:#fff;border-radius:16px;padding:18px;box-shadow:0 4px 20px rgba(0,0,0,.06);margin-bottom:14px}
+h2{margin:0 0 12px;font-size:19px}
+input,select{width:100%;padding:12px;border:1px solid #ddd;border-radius:10px;margin-bottom:10px;font-size:15px}
+button{width:100%;padding:13px;border:0;border-radius:10px;background:#1a4d2e;color:#fff;font-size:16px;font-weight:700;cursor:pointer}
+button.secondary{background:#eee;color:#222}
+.small{font-size:13px;color:#666;text-align:center;margin-top:10px}
+.item{background:#f9faf8;border:1px solid #eee;border-radius:12px;padding:12px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center}
+.hidden{display:none}
+.error{background:#ffecec;color:#a00;padding:12px;border-radius:10px;margin-bottom:12px;font-size:14px}
+.ok{background:#e8f5e9;color:#1a4d2e;padding:12px;border-radius:10px;margin-bottom:12px;font-size:14px}
+</style>
+</head>
+<body>
+<header>🐑 قطيعي - إدارة المزارع</header>
+<div class="wrap">
+<div id="msg"></div>
+
+<div id="authCard" class="card">
+<h2>تسجيل الدخول / حساب جديد</h2>
+<input id="email" type="email" placeholder="الإيميل">
+<input id="password" type="password" placeholder="كلمة السر">
+<button onclick="login()">دخول</button>
+<button class="secondary" onclick="signup()" style="margin-top:8px">إنشاء حساب جديد</button>
+<p class="small">إذا طلع لك خطأ هنا، معناته المفاتيح لسه ما تعدلت في أعلى الملف</p>
+</div>
+
+<div id="appCard" class="card hidden">
+<h2 id="welcome">أهلاً فيك</h2>
+<p class="small" id="userEmail"></p>
+<h2 style="margin-top:16px">مزارعي</h2>
+<div id="farmsList"></div>
+<input id="farmName" placeholder="اسم المزرعة الجديدة - مثال: مزرعة مكة">
+<input id="farmLoc" placeholder="الموقع - اختياري">
+<button onclick="addFarm()">+ إضافة مزرعة</button>
+<button class="secondary" onclick="logout()" style="margin-top:8px">خروج</button>
+</div>
+
+<div id="herdsCard" class="card hidden">
+<h2 id="farmTitle">القطعان</h2>
+<div id="herdsList"></div>
+<input id="herdName" placeholder="اسم القطيع - مثال: قطيع الغنم">
+<select id="herdType"><option>غنم</option><option>ماعز</option><option>ابل</option><option>بقر</option><option>خيل</option></select>
+<button onclick="addHerd()">+ إضافة قطيع</button>
+<button class="secondary" onclick="backToFarms()" style="margin-top:8px">رجوع للمزارع</button>
+</div>
+</div>
+<script>
+const SUPABASE_URL = 'https://YOUR-PROJECT.supabase.co';
+const SUPABASE_KEY = 'YOUR-ANON-KEY';
+function showMsg(t, isErr){
+  var el=document.getElementById('msg');
+  el.innerHTML='<div class="'+(isErr?'error':'ok')+'">'+t+'</div>';
+}
+let supabaseClient=null;
+try{
+  if(SUPABASE_URL.includes('YOUR-PROJECT')||SUPABASE_KEY.includes('YOUR-ANON')){
+    showMsg('⚠️ عدل SUPABASE_URL و SUPABASE_KEY في أعلى ملف index.html وحط مفاتيحك الحقيقية', true);
+  } else {
+    supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  }
+}catch(e){ showMsg('خطأ في إعداد Supabase: '+e.message, true); }
+
+async function login(){
+  if(!supabaseClient) return showMsg('عدل المفاتيح أولا', true);
+  const {data,error} = await supabaseClient.auth.signInWithPassword({email:document.getElementById('email').value, password:document.getElementById('password').value});
+  if(error) return showMsg(error.message, true);
+  loadApp();
+}
+async function signup(){
+  if(!supabaseClient) return showMsg('عدل المفاتيح أولا', true);
+  const {data,error} = await supabaseClient.auth.signUp({email:document.getElementById('email').value, password:document.getElementById('password').value});
+  if(error) return showMsg(error.message, true);
+  showMsg('تم إنشاء الحساب، الحين سجل دخول بنفس الإيميل', false);
+}
+async function logout(){ await supabaseClient.auth.signOut(); location.reload(); }
+let currentFarm=null;
+async function loadApp(){
+  const {data:{user}} = await supabaseClient.auth.getUser();
+  if(!user) return;
+  document.getElementById('authCard').classList.add('hidden');
+  document.getElementById('appCard').classList.remove('hidden');
+  document.getElementById('userEmail').innerText = user.email;
+  loadFarms();
+}
+async function loadFarms(){
+  const {data,error} = await supabaseClient.from('farms').select('*').order('created_at',{ascending:false});
+  if(error) return showMsg(error.message, true);
+  const el=document.getElementById('farmsList');
+  if(!data || data.length===0){ el.innerHTML='<p class="small">ما عندك مزارع بعد، أضف مزرعتك الأولى فوق</p>'; return; }
+  el.innerHTML = data.map(f=>'<div class="item"><span><b>'+f.name+'</b><br><small>'+(f.location||'')+'</small></span><button style="width:auto;padding:8px 14px" onclick="openFarm(\''+f.id+'\',\''+f.name+'\')">دخول</button></div>').join('');
+}
+async function addFarm(){
+  const name=document.getElementById('farmName').value.trim();
+  if(!name) return showMsg('اكتب اسم المزرعة', true);
+  const {data:{user}} = await supabaseClient.auth.getUser();
+  const {error} = await supabaseClient.from('farms').insert({name:name, location:document.getElementById('farmLoc').value, owner_id:user.id});
+  if(error) return showMsg(error.message, true);
+  document.getElementById('farmName').value='';
+  loadFarms();
+}
+async function openFarm(id,name){
+  currentFarm=id;
+  document.getElementById('appCard').classList.add('hidden');
+  document.getElementById('herdsCard').classList.remove('hidden');
+  document.getElementById('farmTitle').innerText='قطعان - '+name;
+  loadHerds();
+}
+function backToFarms(){
+  document.getElementById('herdsCard').classList.add('hidden');
+  document.getElementById('appCard').classList.remove('hidden');
+  loadFarms();
+}
+async function loadHerds(){
+  const {data,error} = await supabaseClient.from('herds').select('*').eq('farm_id',currentFarm).order('created_at',{ascending:false});
+  if(error) return showMsg(error.message, true);
+  const el=document.getElementById('herdsList');
+  if(!data || data.length===0){ el.innerHTML='<p class="small">ما فيه قطعان بعد في هالمزرعة</p>'; return; }
+  el.innerHTML = data.map(h=>'<div class="item"><span><b>'+h.name+'</b> - '+h.type+'</span></div>').join('');
+}
+async function addHerd(){
+  const name=document.getElementById('herdName').value.trim();
+  if(!name) return showMsg('اكتب اسم القطيع', true);
+  const {error} = await supabaseClient.from('herds').insert({farm_id:currentFarm, name:name, type:document.getElementById('herdType').value});
+  if(error) return showMsg(error.message, true);
+  document.getElementById('herdName').value='';
+  loadHerds();
+}
+// auto load if already logged in
+if(supabaseClient){
+  supabaseClient.auth.getSession().then(({data})=>{ if(data.session) loadApp(); });
+}
+</script>
+</body>
+</html>
